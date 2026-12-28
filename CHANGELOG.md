@@ -1,0 +1,5 @@
+# Cambios
+
+## 0.1.0 · 2026-12-28
+
+- Esqueleto del proyecto.
