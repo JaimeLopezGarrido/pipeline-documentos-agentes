@@ -1,12 +1,11 @@
 """Reglas del negocio: revisan en código lo que extrajo el modelo."""
 
 import re
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 
-from pipeline.esquema import Factura
+from pipeline.esquema import Factura, OrdenDeCompra, Remito, Renglon
 
-OBLIGATORIOS = ('numero', 'fecha', 'proveedor', 'cuit_proveedor', 'neto', 'iva', 'total')
 TOLERANCIA = Decimal('0.02')  # centavos de diferencia por redondeo
 PESOS_CUIT = (5, 4, 3, 2, 7, 6, 5, 4, 3, 2)
 
@@ -38,30 +37,65 @@ def figura_en(monto: Decimal, texto: str) -> bool:
     return bool(formas & escritos)
 
 
-def revisar(factura: Factura, texto: str, hoy: date | None = None) -> list[str]:
-    """Devuelve los problemas encontrados. Lista vacía: la factura está bien."""
-    hoy = hoy or datetime.now(UTC).date()
-    problemas = [f'Falta el dato: {c}' for c in OBLIGATORIOS if getattr(factura, c) is None]
-    if factura.cuit_proveedor and not cuit_valido(factura.cuit_proveedor):
-        problemas.append(f'El CUIT {factura.cuit_proveedor} no es válido')
-    if factura.fecha and factura.fecha > hoy:
-        problemas.append(f'La fecha {factura.fecha} es futura')
-    if not factura.renglones:
-        problemas.append('La factura no tiene renglones')
-    problemas += [
+def revisar_comun(
+    datos: Factura | OrdenDeCompra | Remito, texto: str, obligatorios: tuple[str, ...], cuit: str | None,
+) -> list[str]:
+    """Lo que se le pide a cualquier documento."""
+    problemas = [f'Falta el dato: {c}' for c in obligatorios if getattr(datos, c) is None]
+    if cuit and not cuit_valido(cuit):
+        problemas.append(f'El CUIT {cuit} no es válido')
+    if datos.fecha and datos.fecha > datetime.now(UTC).date():
+        problemas.append(f'La fecha {datos.fecha} es futura')
+    if not datos.renglones:
+        problemas.append('El documento no tiene renglones')
+    if datos.numero and datos.numero not in texto:
+        problemas.append(f'El número {datos.numero} no figura en el texto leído')
+    return problemas
+
+
+def revisar_importes(
+    renglones: list[Renglon], esperado: Decimal | None, nombre: str, total: Decimal | None, texto: str,
+) -> list[str]:
+    """Las cuentas de los documentos con precios. `esperado` es lo que deberían sumar los renglones."""
+    problemas = [
         f'Renglón {i}: cantidad por precio da {pesos(r.cantidad * r.precio_unitario)} y dice {pesos(r.importe)}'
-        for i, r in enumerate(factura.renglones, 1)
+        for i, r in enumerate(renglones, 1)
         if not cierra(r.cantidad * r.precio_unitario, r.importe)
     ]
-    suma = sum((r.importe for r in factura.renglones), Decimal(0))
-    if factura.renglones and factura.neto is not None and not cierra(suma, factura.neto):
-        problemas.append(f'Los renglones suman {pesos(suma)} y el neto dice {pesos(factura.neto)}')
-    if factura.neto is not None and factura.iva is not None and factura.total is not None:
-        esperado = factura.neto + factura.iva
-        if not cierra(esperado, factura.total):
-            problemas.append(f'neto + IVA da {pesos(esperado)} y el total dice {pesos(factura.total)}')
-    if factura.numero and factura.numero not in texto:
-        problemas.append(f'El número {factura.numero} no figura en el texto leído')
-    if factura.total is not None and not figura_en(factura.total, texto):
-        problemas.append(f'El total {pesos(factura.total)} no figura en el texto leído')
+    suma = sum((r.importe for r in renglones), Decimal(0))
+    if renglones and esperado is not None and not cierra(suma, esperado):
+        problemas.append(f'Los renglones suman {pesos(suma)} y el {nombre} dice {pesos(esperado)}')
+    if total is not None and not figura_en(total, texto):
+        problemas.append(f'El total {pesos(total)} no figura en el texto leído')
+    return problemas
+
+
+def revisar_factura(f: Factura, texto: str) -> list[str]:
+    obligatorios = ('numero', 'fecha', 'proveedor', 'cuit_proveedor', 'neto', 'iva', 'total')
+    problemas = revisar_comun(f, texto, obligatorios, f.cuit_proveedor)
+    problemas += revisar_importes(f.renglones, f.neto, 'neto', f.total, texto)
+    if f.neto is not None and f.iva is not None and f.total is not None:
+        esperado = f.neto + f.iva
+        if not cierra(esperado, f.total):
+            problemas.append(f'neto + IVA da {pesos(esperado)} y el total dice {pesos(f.total)}')
+    return problemas
+
+
+def revisar_orden(o: OrdenDeCompra, texto: str) -> list[str]:
+    obligatorios = ('numero', 'fecha', 'fecha_entrega', 'cliente', 'cuit_cliente', 'total')
+    problemas = revisar_comun(o, texto, obligatorios, o.cuit_cliente)
+    problemas += revisar_importes(o.renglones, o.total, 'total', o.total, texto)
+    if o.fecha and o.fecha_entrega and o.fecha_entrega < o.fecha:
+        problemas.append(f'La entrega ({o.fecha_entrega}) es anterior a la orden ({o.fecha})')
+    return problemas
+
+
+def revisar_remito(r: Remito, texto: str) -> list[str]:
+    obligatorios = ('numero', 'fecha', 'proveedor', 'cuit_proveedor', 'recibido_por')
+    problemas = revisar_comun(r, texto, obligatorios, r.cuit_proveedor)
+    problemas += [
+        f'Renglón {i}: la cantidad es cero'
+        for i, renglon in enumerate(r.renglones, 1)
+        if renglon.cantidad == 0
+    ]
     return problemas

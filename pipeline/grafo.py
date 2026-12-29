@@ -1,19 +1,20 @@
-"""El pipeline como grafo de LangGraph: leer -> extraer -> validar."""
+"""El pipeline como grafo de LangGraph: leer, clasificar, extraer según el tipo y validar."""
 
+import operator
 from pathlib import Path
-from typing import Literal, TypedDict
+from typing import Annotated, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
+from pipeline.documentos import DOCUMENTOS, Documento
 from pipeline.errores import ErrorDePipeline
-from pipeline.esquema import Factura
+from pipeline.esquema import Clasificacion
 from pipeline.modelo import Modelo
-from pipeline.reglas import revisar
 
 TIPOS = {'.pdf': 'application/pdf', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png'}
 MAXIMO_BYTES = 10 * 1024 * 1024
-MINIMO_TEXTO = 40  # con menos caracteres que esto no hay una factura
+MINIMO_TEXTO = 40  # con menos caracteres legibles que esto no hay un documento para clasificar
 
 
 class Estado(TypedDict, total=False):
@@ -21,9 +22,18 @@ class Estado(TypedDict, total=False):
 
     ruta: str
     texto: str
-    factura: dict  # datos simples y no un objeto: más fácil de guardar más adelante
+    tipo: str  # factura, orden_de_compra, remito, desconocido o ilegible
+    motivo: str
+    datos: dict  # datos simples y no un objeto: más fácil de guardar más adelante
     problemas: list[str]
-    resultado: Literal['validado', 'con_problemas']
+    resultado: Literal['validado', 'con_problemas', 'a_revision']
+    modelos: Annotated[dict[str, str], operator.or_]  # qué modelo hizo cada paso: se une, no se pisa
+
+
+def elegir_camino(estado: Estado) -> str:
+    """El modelo pone la etiqueta; el camino lo decide este código."""
+    tipo = estado['tipo']
+    return f'extraer_{tipo}' if tipo in DOCUMENTOS else 'revision'
 
 
 def crear_grafo(modelo: Modelo):
@@ -33,34 +43,62 @@ def crear_grafo(modelo: Modelo):
         ruta = Path(estado['ruta'])
         mime = TIPOS.get(ruta.suffix.lower())
         if mime is None:
-            raise ErrorDePipeline(f'No sé leer archivos {ruta.suffix or "sin extensión"}: usá PDF, JPG o PNG')
+            raise ErrorDePipeline(f'No sé leer {ruta.name}: usá PDF, JPG o PNG')
         if not ruta.is_file():
             raise ErrorDePipeline(f'No existe el archivo {ruta}')
         if ruta.stat().st_size > MAXIMO_BYTES:
             raise ErrorDePipeline('El archivo pesa más de 10 MB')
-        texto = modelo.transcribir(ruta.read_bytes(), mime).strip()
-        # Compuerta: sin texto no tiene sentido pagar la segunda llamada
-        if len(texto) < MINIMO_TEXTO:
-            raise ErrorDePipeline('No pude leer texto en el documento')
-        return {'texto': texto}
+        r = modelo.transcribir(ruta.read_bytes(), mime)
+        return {'texto': r.texto.strip(), 'modelos': {'leer': r.modelo}}
 
-    def extraer(estado: Estado) -> dict:
+    def clasificar(estado: Estado) -> dict:
+        # Compuerta: si casi no hay texto legible, no vale la pena preguntarle a un modelo
+        legible = estado['texto'].replace('[ilegible]', '').strip()
+        if len(legible) < MINIMO_TEXTO:
+            return {'tipo': 'ilegible', 'motivo': 'No se pudo leer texto suficiente'}
+        r = modelo.clasificar(estado['texto'])
+        modelos = {'clasificar': r.modelo}
         try:
-            factura = Factura.model_validate_json(modelo.extraer(estado['texto']))
-        except ValidationError as e:
-            raise ErrorDePipeline(f'La extracción no cumple el esquema ({e.error_count()} errores)') from e
-        return {'factura': factura.model_dump(mode='json')}
+            c = Clasificacion.model_validate_json(r.texto)
+        except ValidationError:
+            motivo = 'El clasificador dio una respuesta inválida'
+            return {'tipo': 'desconocido', 'motivo': motivo, 'modelos': modelos}
+        return {'tipo': c.tipo, 'motivo': c.motivo, 'modelos': modelos}
+
+    def crear_extractor(documento: Documento):
+        def extraer(estado: Estado) -> dict:
+            r = modelo.extraer(estado['texto'], documento.esquema, documento.indicaciones)
+            try:
+                datos = documento.esquema.model_validate_json(r.texto)
+            except ValidationError as e:
+                aviso = f'La extracción no cumple el esquema ({e.error_count()} errores)'
+                raise ErrorDePipeline(aviso) from e
+            return {'datos': datos.model_dump(mode='json'), 'modelos': {'extraer': r.modelo}}
+
+        return extraer
 
     def validar(estado: Estado) -> dict:
-        problemas = revisar(Factura.model_validate(estado['factura']), estado['texto'])
+        documento = DOCUMENTOS[estado['tipo']]
+        problemas = documento.revisar(documento.esquema.model_validate(estado['datos']), estado['texto'])
         return {'problemas': problemas, 'resultado': 'con_problemas' if problemas else 'validado'}
+
+    def revision(estado: Estado) -> dict:
+        return {'problemas': [estado['motivo']], 'resultado': 'a_revision'}
 
     constructor = StateGraph(Estado)
     constructor.add_node('leer', leer)
-    constructor.add_node('extraer', extraer)
+    constructor.add_node('clasificar', clasificar)
     constructor.add_node('validar', validar)
+    constructor.add_node('revision', revision)
+    extractores = []
+    for tipo, documento in DOCUMENTOS.items():
+        nombre = f'extraer_{tipo}'
+        constructor.add_node(nombre, crear_extractor(documento))
+        constructor.add_edge(nombre, 'validar')
+        extractores.append(nombre)
     constructor.add_edge(START, 'leer')
-    constructor.add_edge('leer', 'extraer')
-    constructor.add_edge('extraer', 'validar')
+    constructor.add_edge('leer', 'clasificar')
+    constructor.add_conditional_edges('clasificar', elegir_camino, [*extractores, 'revision'])
     constructor.add_edge('validar', END)
+    constructor.add_edge('revision', END)
     return constructor.compile()
