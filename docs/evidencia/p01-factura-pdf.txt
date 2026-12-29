@@ -1,0 +1,40 @@
+✓ leer: 429 caracteres transcriptos
+✓ extraer: 3 renglones encontrados
+✓ validar: 0 problemas
+
+{
+  "archivo": "factura-cordillera.pdf",
+  "resultado": "validado",
+  "problemas": [],
+  "factura": {
+    "numero": "0003-00000127",
+    "fecha": "2026-12-14",
+    "proveedor": "Almacenes Cordillera Ficticia S.A.",
+    "cuit_proveedor": "30-00000001-5",
+    "renglones": [
+      {
+        "descripcion": "Yerba mate 1 kg",
+        "cantidad": "40",
+        "precio_unitario": "3500",
+        "importe": "140000"
+      },
+      {
+        "descripcion": "Aceite de girasol 1,5 L",
+        "cantidad": "24",
+        "precio_unitario": "2750",
+        "importe": "66000"
+      },
+      {
+        "descripcion": "Harina 000 1 kg",
+        "cantidad": "100",
+        "precio_unitario": "980",
+        "importe": "98000"
+      }
+    ],
+    "neto": "304000",
+    "iva": "63840",
+    "total": "367840"
+  }
+}
+
+Guardado en salidas/factura-cordillera.json
