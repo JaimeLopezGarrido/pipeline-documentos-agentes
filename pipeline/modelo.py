@@ -9,7 +9,7 @@ from google.genai import errors, types
 from pipeline.errores import ErrorDePipeline
 from pipeline.esquema import Factura
 
-MODELO = 'gemini-3.8-flash'
+MODELO = 'gemini-3.5-flash'
 ESPERA_MS = 120_000
 # El plan gratuito a veces responde 429 (cupo), 503 (saturado) o 504 (tardó demasiado): se reintenta solo
 REINTENTOS = types.HttpRetryOptions(attempts=3, initial_delay=2, http_status_codes=[429, 500, 502, 503, 504])
