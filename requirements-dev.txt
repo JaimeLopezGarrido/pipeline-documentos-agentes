@@ -1,3 +1,6 @@
 -r requirements.txt
 pytest>=8
 ruff>=0.6
+# Solo para crear los documentos de ejemplo
+fpdf2>=2.9
+pillow>=11

@@ -1,0 +1,36 @@
+✓ leer: 384 caracteres transcriptos
+✓ extraer: 2 renglones encontrados
+✓ validar: 1 problemas
+
+{
+  "archivo": "factura-lago.jpg",
+  "resultado": "con_problemas",
+  "problemas": [
+    "neto + IVA da 224.334,00 y el total dice 242.334,00"
+  ],
+  "factura": {
+    "numero": "0001-00000458",
+    "fecha": "2026-12-18",
+    "proveedor": "Quesos del Lago Ficticia S.R.L.",
+    "cuit_proveedor": "30-00000002-3",
+    "renglones": [
+      {
+        "descripcion": "Queso cremoso por kg",
+        "cantidad": "12",
+        "precio_unitario": "8200",
+        "importe": "98400"
+      },
+      {
+        "descripcion": "Leche larga vida 1 L",
+        "cantidad": "60",
+        "precio_unitario": "1450",
+        "importe": "87000"
+      }
+    ],
+    "neto": "185400",
+    "iva": "38934",
+    "total": "242334"
+  }
+}
+
+Guardado en salidas/factura-lago.json

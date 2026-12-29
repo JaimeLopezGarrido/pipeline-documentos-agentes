@@ -25,3 +25,6 @@ node_modules/
 *.log
 *.sqlite3
 *.db
+
+# Resultados del pipeline (pueden tener datos de clientes)
+salidas/
