@@ -1,0 +1,53 @@
+
+factura-cordillera.pdf
+  ✓ leer: 434 caracteres [gemini-3.6-flash]
+  ✓ clasificar: factura (El documento indica explicitamente FACTURA A y detalla neto, IVA y total) [gemini-3.5-flash-lite]
+  ✓ extraer_factura: 3 renglones [gemini-3.6-flash]
+  ✓ validar: 0 problemas
+
+lista-precios.pdf
+  ! gemini-3.6-flash respondió 429
+  ✓ leer: 261 caracteres [gemini-3.5-flash-lite]
+  ✓ clasificar: desconocido (El documento es una lista de precios y no una factura, orden de compra o remito.) [gemini-3.5-flash-lite]
+  ✓ revision: queda en la cola para una persona
+  > El documento es una lista de precios y no una factura, orden de compra o remito.
+
+orden-arrayan.pdf
+  ✓ leer: 377 caracteres [gemini-3.6-flash]
+  ✓ clasificar: orden_de_compra (El documento indica explícitamente que es una ORDEN DE COMPRA y detalla los productos solicitados al proveedor) [gemini-3.5-flash-lite]
+  ✓ extraer_orden_de_compra: 2 renglones [gemini-3.6-flash]
+  ✓ validar: 0 problemas
+
+factura-lago.jpg
+  ! gemini-3.6-flash respondió 429
+  ✓ leer: 384 caracteres [gemini-3.5-flash-lite]
+  ✓ clasificar: factura (El documento indica expresamente que es una Factura A y detalla neto, IVA y total) [gemini-3.5-flash-lite]
+  ! gemini-3.6-flash respondió 429
+  ✓ extraer_factura: 2 renglones [gemini-3.5-flash-lite]
+  ✓ validar: 1 problemas
+  > neto + IVA da 224.334,00 y el total dice 242.334,00
+
+foto-borrosa.jpg
+  ! gemini-3.6-flash respondió 429
+  ✓ leer: 10 caracteres [gemini-3.5-flash-lite]
+  ✓ clasificar: ilegible (No se pudo leer texto suficiente)
+  ✓ revision: queda en la cola para una persona
+  > No se pudo leer texto suficiente
+
+remito-cordillera.jpg
+  ! gemini-3.6-flash respondió 429
+  ✓ leer: 336 caracteres [gemini-3.5-flash-lite]
+  ✓ clasificar: remito (El documento indica explícitamente que es un remito y no es válido como factura, detallando cantidades y productos entregados.) [gemini-3.5-flash-lite]
+  ! gemini-3.6-flash respondió 429
+  ✓ extraer_remito: 3 renglones [gemini-3.5-flash-lite]
+  ✓ validar: 0 problemas
+
+DOCUMENTO                   TIPO              RESULTADO
+factura-cordillera.pdf      factura           validado
+lista-precios.pdf           desconocido       a_revision
+orden-arrayan.pdf           orden_de_compra   validado
+factura-lago.jpg            factura           con_problemas
+foto-borrosa.jpg            ilegible          a_revision
+remito-cordillera.jpg       remito            validado
+
+Registros en salidas/ y cola de revisión en salidas/revision/
